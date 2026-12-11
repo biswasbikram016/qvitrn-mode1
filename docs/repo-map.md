@@ -8,4 +8,6 @@ Run 15 evidence is [evidence/rehearsal.json](../evidence/rehearsal.json). The sa
 
 Run 17 is [evidence/rehearsal-run17.json](../evidence/rehearsal-run17.json). It is a second run on a fresh contract, not an independent reproduction. Run: [48718620320](https://github.com/biswasbikram016/qvitrn-prove-run/actions/runs/48718620320).
 
+The Compact 2-of-3 is [contracts/qvitrn-committee-7.compact](../contracts/qvitrn-committee-7.compact). It is not the maintenance authority and it is not in `qvitrn-hybrid-7.compact`. See [docs/hybrid7/committee-7.md](hybrid7/committee-7.md).
+
 `node scripts/check-rehearsal.mjs` accepts both records without calling the indexer. `npm run check-evidence` checks the indexed runs.

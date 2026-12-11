@@ -1,0 +1,113 @@
+pragma language_version 0.29.0;
+
+import CompactStandardLibrary;
+
+// Profile qvitrn-committee-7.
+// A 2-of-3 application committee written in Compact. Three seat hashes,
+// threshold 2. Any two distinct seats approve. One seat, a repeated seat,
+// an unenrolled committee, and a replay are refused.
+// approve stores a verifier-key hash and increments a counter.
+// It does not insert a Midnight verifier key. Compact has no such call.
+// This is not the maintenance authority, and it does not edit hybrid-7.
+// Compact 0.37.0 has no mlDsa65Verify. proofTag is ec-snark. No circuit
+// writes it. This file does not change the proof system.
+
+witness seatSecret0(): Bytes<32>;
+witness seatSecret1(): Bytes<32>;
+witness seatSecret2(): Bytes<32>;
+witness leftSecret(): Bytes<32>;
+witness rightSecret(): Bytes<32>;
+
+export ledger proofTag: Bytes<32>;
+export ledger appThreshold: Uint<64>;
+export ledger seatCount: Uint<64>;
+export ledger appCounter: Uint<64>;
+export ledger enrolled: Boolean;
+export ledger seat0: Bytes<32>;
+export ledger seat1: Bytes<32>;
+export ledger seat2: Bytes<32>;
+export ledger approvedVerifier: Bytes<32>;
+
+constructor() {
+  proofTag = pad(32, "ec-snark");
+  appThreshold = 2;
+  seatCount = 3;
+  appCounter = 0;
+  enrolled = false;
+  seat0 = pad(32, "");
+  seat1 = pad(32, "");
+  seat2 = pad(32, "");
+  approvedVerifier = pad(32, "");
+}
+
+export pure circuit keyOf(contractId: Bytes<32>, secret: Bytes<32>): Bytes<32> {
+  return keccak256<Vector<3, Bytes<32>>>([pad(32, "qvitrn-committee-7"), contractId, secret]);
+}
+
+export pure circuit checkedAdd(left: Uint<64>, right: Uint<64>): Uint<64> {
+  assert(left + right >= left, "overflow");
+  return (left + right) as Uint<64>;
+}
+
+export circuit selfOf(): Bytes<32> {
+  return disclose(kernel.self().bytes);
+}
+
+export circuit enroll(k0: Bytes<32>, k1: Bytes<32>, k2: Bytes<32>): [] {
+  assert(enrolled == false, "enrolled");
+  const here = disclose(kernel.self().bytes);
+  const a = disclose(k0);
+  const b = disclose(k1);
+  const c = disclose(k2);
+  assert(a != pad(32, ""), "empty seat");
+  assert(b != pad(32, ""), "empty seat");
+  assert(c != pad(32, ""), "empty seat");
+  assert(keyOf(here, seatSecret0()) == a, "auth");
+  assert(keyOf(here, seatSecret1()) == b, "auth");
+  assert(keyOf(here, seatSecret2()) == c, "auth");
+  assert(a != b, "same seat");
+  assert(a != c, "same seat");
+  assert(b != c, "same seat");
+  seat0 = a;
+  seat1 = b;
+  seat2 = c;
+  enrolled = true;
+}
+
+export circuit approve(leftSeat: Uint<64>, rightSeat: Uint<64>, verifierHash: Bytes<32>, nonce: Uint<64>): [] {
+  const leftPublic = disclose(leftSeat);
+  const rightPublic = disclose(rightSeat);
+  const hashPublic = disclose(verifierHash);
+  const noncePublic = disclose(nonce);
+  const here = disclose(kernel.self().bytes);
+  assert(enrolled == true, "enrolled");
+  assert(noncePublic == appCounter, "replay");
+  assert(hashPublic != pad(32, ""), "empty verifier");
+  assert(leftPublic != rightPublic, "same seat");
+  assert(leftPublic < 3, "seat");
+  assert(rightPublic < 3, "seat");
+  const keyLeft = keyOf(here, leftSecret());
+  const keyRight = keyOf(here, rightSecret());
+  if (leftPublic == 0) {
+    assert(keyLeft == seat0, "auth");
+  } else {
+    if (leftPublic == 1) {
+      assert(keyLeft == seat1, "auth");
+    } else {
+      assert(leftPublic == 2, "seat");
+      assert(keyLeft == seat2, "auth");
+    }
+  }
+  if (rightPublic == 0) {
+    assert(keyRight == seat0, "auth");
+  } else {
+    if (rightPublic == 1) {
+      assert(keyRight == seat1, "auth");
+    } else {
+      assert(rightPublic == 2, "seat");
+      assert(keyRight == seat2, "auth");
+    }
+  }
+  approvedVerifier = hashPublic;
+  appCounter = checkedAdd(noncePublic, 1);
+}
